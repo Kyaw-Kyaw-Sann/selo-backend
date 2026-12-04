@@ -1,8 +1,11 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../../utils/app.error.js";
 import {
-  customerIdParamsSchema, listCustomersQuerySchema, listLoyaltyTransactionsQuerySchema,
-  type CreateCustomerInput, type UpdateCustomerInput,
+  customerIdParamsSchema,
+  listCustomersQuerySchema,
+  listLoyaltyTransactionsQuerySchema,
+  type CreateCustomerInput,
+  type UpdateCustomerInput,
 } from "./customers.schema.js";
 import * as customersService from "./customers.service.js";
 
@@ -68,7 +71,10 @@ export const updateCustomerStatus: RequestHandler = async (req, res) => {
   if (!result.success) {
     throw new AppError("Invalid customer ID", 400, "VALIDATION_ERROR");
   }
-  const customer = await customersService.updateCustomerStatus(result.data.id, req.body.isActive);
+  const customer = await customersService.updateCustomerStatus(
+    result.data.id,
+    req.body.isActive,
+  );
   res.status(200).json({
     success: true,
     message: "Customer status updated successfully",
@@ -82,7 +88,13 @@ export const getCustomerLoyalty: RequestHandler = async (req, res) => {
     throw new AppError("Invalid customer ID", 400, "VALIDATION_ERROR");
   }
   const data = await customersService.getCustomerLoyalty(params.data.id);
-  res.status(200).json({ success: true, message: "Customer loyalty retrieved successfully", data });
+  res
+    .status(200)
+    .json({
+      success: true,
+      message: "Customer loyalty retrieved successfully",
+      data,
+    });
 };
 
 export const listLoyaltyTransactions: RequestHandler = async (req, res) => {
@@ -92,9 +104,16 @@ export const listLoyaltyTransactions: RequestHandler = async (req, res) => {
   }
   const query = listLoyaltyTransactionsQuerySchema.safeParse(req.query);
   if (!query.success) {
-    throw new AppError(query.error.issues[0]?.message ?? "Invalid query", 400, "VALIDATION_ERROR");
+    throw new AppError(
+      query.error.issues[0]?.message ?? "Invalid query",
+      400,
+      "VALIDATION_ERROR",
+    );
   }
-  const result = await customersService.listLoyaltyTransactions(params.data.id, query.data);
+  const result = await customersService.listLoyaltyTransactions(
+    params.data.id,
+    query.data,
+  );
   res.status(200).json({
     success: true,
     message: "Loyalty transactions retrieved successfully",

@@ -1,23 +1,27 @@
-import { AppError } from '../../utils/app.error.js'
-import * as userRepository from './users.repository.js'
-import bcrypt from 'bcrypt'
-import pool from '../../config/db.js'
-import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './users.schema.js'
+import { AppError } from "../../utils/app.error.js";
+import * as userRepository from "./users.repository.js";
+import bcrypt from "bcrypt";
+import pool from "../../config/db.js";
+import type {
+  CreateUserInput,
+  ListUsersQuery,
+  UpdateUserInput,
+} from "./users.schema.js";
 
-export async function getUserById(id: string){
-    const user = await userRepository.getUserById(id)
+export async function getUserById(id: string) {
+  const user = await userRepository.getUserById(id);
 
-    if(!user){
-        throw new AppError("User not found", 404, "USER_NOT_FOUND")
-    }
+  if (!user) {
+    throw new AppError("User not found", 404, "USER_NOT_FOUND");
+  }
 
-    return{
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        role: user.role,
-        isActive: Boolean(user.is_active)
-    }
+  return {
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    role: user.role,
+    isActive: Boolean(user.is_active),
+  };
 }
 
 export async function listUsers(query: ListUsersQuery) {
@@ -62,11 +66,7 @@ export async function createUser(input: CreateUserInput) {
       "code" in error &&
       error.code === "ER_DUP_ENTRY"
     ) {
-      throw new AppError(
-        "Username already exists",
-        409,
-        "USERNAME_EXISTS",
-      );
+      throw new AppError("Username already exists", 409, "USERNAME_EXISTS");
     }
 
     throw error;
@@ -155,11 +155,7 @@ export async function updateUser(
       "code" in error &&
       error.code === "ER_DUP_ENTRY"
     ) {
-      throw new AppError(
-        "Username already exists",
-        409,
-        "USERNAME_EXISTS",
-      );
+      throw new AppError("Username already exists", 409, "USERNAME_EXISTS");
     }
 
     throw error;

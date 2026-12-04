@@ -1,23 +1,29 @@
 import type { RequestHandler } from "express";
-import { listUsersQuerySchema, userIdParamsSchema, type CreateUserInput, type UpdateUserInput, type UpdateUserStatusInput } from "./users.schema.js";
+import {
+  listUsersQuerySchema,
+  userIdParamsSchema,
+  type CreateUserInput,
+  type UpdateUserInput,
+  type UpdateUserStatusInput,
+} from "./users.schema.js";
 import { AppError } from "../../utils/app.error.js";
-import * as userService from './users.service.js'
+import * as userService from "./users.service.js";
 
 export const getUserById: RequestHandler = async (req, res) => {
-    const result = userIdParamsSchema.safeParse(req.params)
+  const result = userIdParamsSchema.safeParse(req.params);
 
-    if(!result.success){
-        throw new AppError("Invalid user ID", 400, "VALIDATION_ERROR")
-    }
+  if (!result.success) {
+    throw new AppError("Invalid user ID", 400, "VALIDATION_ERROR");
+  }
 
-    const user = await userService.getUserById(result.data.id);
+  const user = await userService.getUserById(result.data.id);
 
-    res.status(200).json({
-        success: true,
-        message: "User retrieved successfully",
-        data: user,
-    })
-}
+  res.status(200).json({
+    success: true,
+    message: "User retrieved successfully",
+    data: user,
+  });
+};
 
 export const listUsers: RequestHandler = async (req, res) => {
   const result = listUsersQuerySchema.safeParse(req.query);
@@ -59,20 +65,12 @@ export const updateUser: RequestHandler = async (req, res) => {
   }
 
   if (!req.user) {
-    throw new AppError(
-      "Authentication required",
-      401,
-      "UNAUTHENTICATED",
-    );
+    throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
   }
 
   const input: UpdateUserInput = req.body;
 
-  const user = await userService.updateUser(
-    result.data.id,
-    input,
-    req.user.id,
-  );
+  const user = await userService.updateUser(result.data.id, input, req.user.id);
 
   res.status(200).json({
     success: true,
@@ -89,11 +87,7 @@ export const updateUserStatus: RequestHandler = async (req, res) => {
   }
 
   if (!req.user) {
-    throw new AppError(
-      "Authentication required",
-      401,
-      "UNAUTHENTICATED",
-    );
+    throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
   }
 
   const input: UpdateUserStatusInput = req.body;

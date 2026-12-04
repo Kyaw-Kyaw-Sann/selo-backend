@@ -209,12 +209,24 @@ export async function getReturnableSaleItems(saleId: string) {
   return rows;
 }
 
-type CheckoutRow = RowDataPacket & Pick<SaleDetailRow,
-  "id" | "sale_no" | "cashier_id" | "subtotal" | "total_payable" |
-  "completed_at" | "payment_method" | "payment_amount" | "tendered_amount" |
-  "change_amount" | "reference_no" | "loyalty_redeemed_points" |
-  "loyalty_redeemed_value" | "loyalty_earned_points"
-> & { customer_id: string | null };
+type CheckoutRow = RowDataPacket &
+  Pick<
+    SaleDetailRow,
+    | "id"
+    | "sale_no"
+    | "cashier_id"
+    | "subtotal"
+    | "total_payable"
+    | "completed_at"
+    | "payment_method"
+    | "payment_amount"
+    | "tendered_amount"
+    | "change_amount"
+    | "reference_no"
+    | "loyalty_redeemed_points"
+    | "loyalty_redeemed_value"
+    | "loyalty_earned_points"
+  > & { customer_id: string | null };
 
 export async function getCheckoutByKey(db: PoolConnection, key: string) {
   const [rows] = await db.execute<CheckoutRow[]>(
@@ -237,7 +249,12 @@ async function lastInsertId(db: PoolConnection) {
   return rows[0]!.id;
 }
 
-export async function reserveSale(db: PoolConnection, saleNo: string, cashierId: string, key: string) {
+export async function reserveSale(
+  db: PoolConnection,
+  saleNo: string,
+  cashierId: string,
+  key: string,
+) {
   await db.execute(
     `INSERT INTO sales (
        sale_no, cashier_id, subtotal, total_payable, idempotency_key, completed_at, created_at
@@ -256,13 +273,15 @@ export async function getSaleUnitReferences(db: PoolConnection, ids: string[]) {
 }
 
 export async function lockSaleProduct(db: PoolConnection, id: string) {
-  const [rows] = await db.execute<(RowDataPacket & {
-    id: string;
-    name: string;
-    stock_quantity: number;
-    latest_purchase_cost: string;
-    is_active: number;
-  })[]>(
+  const [rows] = await db.execute<
+    (RowDataPacket & {
+      id: string;
+      name: string;
+      stock_quantity: number;
+      latest_purchase_cost: string;
+      is_active: number;
+    })[]
+  >(
     `SELECT id, name, stock_quantity, latest_purchase_cost, is_active
      FROM products WHERE id = ? FOR UPDATE`,
     [id],
@@ -271,16 +290,18 @@ export async function lockSaleProduct(db: PoolConnection, id: string) {
 }
 
 export async function getSellingUnits(db: PoolConnection, ids: string[]) {
-  const [rows] = await db.execute<(RowDataPacket & {
-    id: string;
-    product_id: string;
-    conversion_factor: number;
-    selling_price: string;
-    can_sell: number;
-    is_active: number;
-    unit_name: string;
-    shared_unit_active: number;
-  })[]>(
+  const [rows] = await db.execute<
+    (RowDataPacket & {
+      id: string;
+      product_id: string;
+      conversion_factor: number;
+      selling_price: string;
+      can_sell: number;
+      is_active: number;
+      unit_name: string;
+      shared_unit_active: number;
+    })[]
+  >(
     `SELECT pu.id, pu.product_id, pu.conversion_factor, pu.selling_price,
             pu.can_sell, pu.is_active, u.name AS unit_name, u.is_active AS shared_unit_active
      FROM product_units pu JOIN units u ON u.id = pu.unit_id
@@ -291,37 +312,54 @@ export async function getSellingUnits(db: PoolConnection, ids: string[]) {
   return rows;
 }
 
-export async function insertSaleItem(db: PoolConnection, item: {
-  saleId: string;
-  productId: string;
-  productUnitId: string;
-  productName: string;
-  unitName: string;
-  quantity: number;
-  conversionFactor: number;
-  baseQuantity: number;
-  unitPrice: string;
-  lineTotal: string;
-  unitCost: string;
-}) {
+export async function insertSaleItem(
+  db: PoolConnection,
+  item: {
+    saleId: string;
+    productId: string;
+    productUnitId: string;
+    productName: string;
+    unitName: string;
+    quantity: number;
+    conversionFactor: number;
+    baseQuantity: number;
+    unitPrice: string;
+    lineTotal: string;
+    unitCost: string;
+  },
+) {
   await db.execute(
     `INSERT INTO sale_items (
        sale_id, product_id, product_unit_id, product_name_snapshot, unit_name_snapshot,
        quantity, conversion_factor, base_quantity, unit_price, line_total, unit_cost_snapshot
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [item.saleId, item.productId, item.productUnitId, item.productName, item.unitName,
-      item.quantity, item.conversionFactor, item.baseQuantity, item.unitPrice, item.lineTotal, item.unitCost],
+    [
+      item.saleId,
+      item.productId,
+      item.productUnitId,
+      item.productName,
+      item.unitName,
+      item.quantity,
+      item.conversionFactor,
+      item.baseQuantity,
+      item.unitPrice,
+      item.lineTotal,
+      item.unitCost,
+    ],
   );
   return lastInsertId(db);
 }
 
-export async function deductSaleStock(db: PoolConnection, movement: {
-  productId: string;
-  saleItemId: string;
-  before: number;
-  after: number;
-  cashierId: string;
-}) {
+export async function deductSaleStock(
+  db: PoolConnection,
+  movement: {
+    productId: string;
+    saleItemId: string;
+    before: number;
+    after: number;
+    cashierId: string;
+  },
+) {
   await db.execute(
     "UPDATE products SET stock_quantity = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?",
     [movement.after, movement.productId],
@@ -331,62 +369,94 @@ export async function deductSaleStock(db: PoolConnection, movement: {
        product_id, movement_type, quantity_change, quantity_before, quantity_after,
        reference_type, reference_id, performed_by, operation_key, created_at
      ) VALUES (?, 'SALE', ?, ?, ?, 'SALE_ITEM', ?, ?, ?, UTC_TIMESTAMP(3))`,
-    [movement.productId, movement.after - movement.before, movement.before, movement.after,
-      movement.saleItemId, movement.cashierId, `sale:${movement.saleItemId}`],
+    [
+      movement.productId,
+      movement.after - movement.before,
+      movement.before,
+      movement.after,
+      movement.saleItemId,
+      movement.cashierId,
+      `sale:${movement.saleItemId}`,
+    ],
   );
 }
 
-export async function finalizeSale(db: PoolConnection, saleId: string, cashierId: string, totals: {
-  customerId: string | null;
-  subtotal: string;
-  totalPayable: string;
-  redeemedPoints: number;
-  redeemedValue: string;
-  earnedPoints: number;
-}, payment: {
-  method: "CASH" | "QR";
-  amount: string;
-  tenderedAmount: string | null;
-  changeAmount: string;
-  referenceNo: string | null;
-} | null) {
+export async function finalizeSale(
+  db: PoolConnection,
+  saleId: string,
+  cashierId: string,
+  totals: {
+    customerId: string | null;
+    subtotal: string;
+    totalPayable: string;
+    redeemedPoints: number;
+    redeemedValue: string;
+    earnedPoints: number;
+  },
+  payment: {
+    method: "CASH" | "QR";
+    amount: string;
+    tenderedAmount: string | null;
+    changeAmount: string;
+    referenceNo: string | null;
+  } | null,
+) {
   await db.execute(
     `UPDATE sales SET customer_id = ?, subtotal = ?, total_payable = ?,
        loyalty_redeemed_points = ?, loyalty_redeemed_value = ?, loyalty_earned_points = ?,
        completed_at = UTC_TIMESTAMP(3) WHERE id = ?`,
-    [totals.customerId, totals.subtotal, totals.totalPayable, totals.redeemedPoints,
-      totals.redeemedValue, totals.earnedPoints, saleId],
+    [
+      totals.customerId,
+      totals.subtotal,
+      totals.totalPayable,
+      totals.redeemedPoints,
+      totals.redeemedValue,
+      totals.earnedPoints,
+      saleId,
+    ],
   );
   if (!payment) return;
   await db.execute(
     `INSERT INTO sale_payments (
        sale_id, method, amount, tendered_amount, change_amount, reference_no, confirmed_by, confirmed_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
-    [saleId, payment.method, payment.amount, payment.tenderedAmount,
-      payment.changeAmount, payment.referenceNo, cashierId],
+    [
+      saleId,
+      payment.method,
+      payment.amount,
+      payment.tenderedAmount,
+      payment.changeAmount,
+      payment.referenceNo,
+      cashierId,
+    ],
   );
 }
 
 export async function lockSaleCustomer(db: PoolConnection, id: string) {
-  const [rows] = await db.execute<(RowDataPacket & {
-    id: string;
-    is_active: number;
-    points_balance: number;
-  })[]>(
+  const [rows] = await db.execute<
+    (RowDataPacket & {
+      id: string;
+      is_active: number;
+      points_balance: number;
+    })[]
+  >(
     "SELECT id, is_active, points_balance FROM customers WHERE id = ? FOR UPDATE",
     [id],
   );
   return rows[0] ?? null;
 }
 
-export async function recordSalePoints(db: PoolConnection, entry: {
-  customerId: string;
-  saleId: string;
-  cashierId: string;
-  type: "EARN" | "REDEEM";
-  change: number;
-  balance: number;
-}) {
+export async function recordSalePoints(
+  db: PoolConnection,
+  entry: {
+    customerId: string;
+    saleId: string;
+    cashierId: string;
+    type: "EARN" | "REDEEM";
+    change: number;
+    balance: number;
+  },
+) {
   await db.execute(
     "UPDATE customers SET points_balance = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?",
     [entry.balance, entry.customerId],
@@ -395,8 +465,15 @@ export async function recordSalePoints(db: PoolConnection, entry: {
     `INSERT INTO loyalty_transactions (
        customer_id, type, points_change, balance_after, sale_id, performed_by, operation_key, created_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
-    [entry.customerId, entry.type, entry.change, entry.balance, entry.saleId,
-      entry.cashierId, `sale:${entry.saleId}:${entry.type.toLowerCase()}`],
+    [
+      entry.customerId,
+      entry.type,
+      entry.change,
+      entry.balance,
+      entry.saleId,
+      entry.cashierId,
+      `sale:${entry.saleId}:${entry.type.toLowerCase()}`,
+    ],
   );
 }
 

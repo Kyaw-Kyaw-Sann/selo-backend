@@ -1,6 +1,12 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../../utils/app.error.js";
-import { listProductsQuerySchema, productIdParamsSchema, type CreateProductInput, type UpdateProductInput, type UpdateProductStatusInput } from "./products.schema.js";
+import {
+  listProductsQuerySchema,
+  productIdParamsSchema,
+  type CreateProductInput,
+  type UpdateProductInput,
+  type UpdateProductStatusInput,
+} from "./products.schema.js";
 import * as productsService from "./products.service.js";
 
 export const listProducts: RequestHandler = async (req, res) => {
@@ -40,7 +46,13 @@ export const getProductById: RequestHandler = async (req, res) => {
     req.user.role,
   );
 
-  res.status(200).json({ success: true, message: "Product retrieved successfully", data: product });
+  res
+    .status(200)
+    .json({
+      success: true,
+      message: "Product retrieved successfully",
+      data: product,
+    });
 };
 
 export const createProduct: RequestHandler = async (req, res) => {
@@ -76,7 +88,10 @@ export const updateProductStatus: RequestHandler = async (req, res) => {
   }
 
   const input: UpdateProductStatusInput = req.body;
-  const product = await productsService.updateProductStatus(result.data.id, input.isActive);
+  const product = await productsService.updateProductStatus(
+    result.data.id,
+    input.isActive,
+  );
 
   res.status(200).json({
     success: true,

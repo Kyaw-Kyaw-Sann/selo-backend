@@ -1,7 +1,11 @@
 import pool from "../../config/db.js";
 import { AppError } from "../../utils/app.error.js";
 import * as inventoryRepository from "./inventory.repository.js";
-import type { CreateAdjustmentInput, ListInventoryQuery, ListMovementsQuery } from "./inventory.schema.js";
+import type {
+  CreateAdjustmentInput,
+  ListInventoryQuery,
+  ListMovementsQuery,
+} from "./inventory.schema.js";
 
 export async function listInventory(query: ListInventoryQuery) {
   const offset = (query.page - 1) * query.limit;
@@ -117,11 +121,7 @@ export async function createAdjustment(
     );
 
     if (!product) {
-      throw new AppError(
-        "Product not found",
-        404,
-        "PRODUCT_NOT_FOUND",
-      );
+      throw new AppError("Product not found", 404, "PRODUCT_NOT_FOUND");
     }
 
     const quantityBefore = product.stock_quantity;
@@ -151,8 +151,9 @@ export async function createAdjustment(
       quantityAfter,
     );
 
-    const movementId =
-      await inventoryRepository.createAdjustmentMovement(connection, {
+    const movementId = await inventoryRepository.createAdjustmentMovement(
+      connection,
+      {
         productId: product.id,
         quantityChange: input.quantityChange,
         quantityBefore,
@@ -160,7 +161,8 @@ export async function createAdjustment(
         reason: input.reason,
         performedBy,
         operationKey,
-      });
+      },
+    );
 
     await connection.commit();
 

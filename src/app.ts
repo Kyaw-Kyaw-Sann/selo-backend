@@ -16,6 +16,8 @@ import purchasesRoutes from "./modules/purchases/purchases.routes.js"
 import salesRoutes from "./modules/sales/sales.routes.js"
 import customersRoutes from "./modules/customers/customers.routes.js";
 import returnsRoutes from "./modules/returns/returns.routes.js";
+import reportRouter from './modules/reports/reports.routes.js'
+import dashboardRouter from "./modules/dashboard/dashboard.routes.js";
 
 
 const app = express()
@@ -44,6 +46,8 @@ app.use("/api/purchases", purchasesRoutes);
 app.use("/api/sales", salesRoutes);
 app.use("/api/customers", customersRoutes);
 app.use("/api/returns", returnsRoutes);
+app.use("/api/reports", reportRouter)
+app.use("/api/dashboard", dashboardRouter);
 
 app.get('/health', (_req, res)=>{
     res.status(200).json({
