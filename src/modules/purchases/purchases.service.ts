@@ -1,4 +1,7 @@
-import type { CreatePurchaseInput, ListPurchaseQuery } from "./purchases.schema.js";
+import type {
+  CreatePurchaseInput,
+  ListPurchaseQuery,
+} from "./purchases.schema.js";
 import * as purchaseRepository from "./purchases.repository.js";
 import { AppError } from "../../utils/app.error.js";
 import pool from "../../config/db.js";
@@ -26,7 +29,7 @@ export async function listPurchases(query: ListPurchaseQuery) {
       page: query.page,
       limit: query.limit,
       total: result.total,
-     totalPages: Math.ceil(result.total / query.limit),
+      totalPages: Math.ceil(result.total / query.limit),
     },
   };
 }
@@ -51,20 +54,18 @@ export async function getPurchaseById(id: string) {
     receivedByName: purchase.received_by_name,
     receivedAt: purchase.received_at,
     createdAt: purchase.created_at,
-    items: items.map((item)=>(
-        {
-            id: item.id,
-            productId: item.product_id,
-            productUnitId: item.product_unit_id,
-            productName: item.product_name_snapshot,
-            unitName: item.unit_name_snapshot,
-            quantity: item.quantity,
-            conversionFactor: item.conversion_factor,
-            baseQuantity: item.base_quantity,
-            unitCost: item.unit_cost,
-            lineTotal: item.line_total
-        }
-    ))
+    items: items.map((item) => ({
+      id: item.id,
+      productId: item.product_id,
+      productUnitId: item.product_unit_id,
+      productName: item.product_name_snapshot,
+      unitName: item.unit_name_snapshot,
+      quantity: item.quantity,
+      conversionFactor: item.conversion_factor,
+      baseQuantity: item.base_quantity,
+      unitCost: item.unit_cost,
+      lineTotal: item.line_total,
+    })),
   };
 }
 
@@ -80,17 +81,25 @@ function toCents(value: string): bigint {
 function formatDecimal(value: bigint, places: number): string {
   const scale = 10n ** BigInt(places);
 
-  return `${value / scale}.${(value % scale)
-    .toString()
-    .padStart(places, "0")}`;
+  return `${value / scale}.${(value % scale).toString().padStart(places, "0")}`;
 }
 
-export async function findPurchaseReplay(connection: PoolConnection, input: CreatePurchaseInput, receivedBy: string){
-  const purchase = await purchaseRepository.getPurchaseByKey(connection, input.idempotencyKey)
+export async function findPurchaseReplay(
+  connection: PoolConnection,
+  input: CreatePurchaseInput,
+  receivedBy: string,
+) {
+  const purchase = await purchaseRepository.getPurchaseByKey(
+    connection,
+    input.idempotencyKey,
+  );
 
-  if(!purchase) return null
+  if (!purchase) return null;
 
-  const items = await purchaseRepository.getPurchaseItems(purchase.id, connection)
+  const items = await purchaseRepository.getPurchaseItems(
+    purchase.id,
+    connection,
+  );
 
   const sameRequest =
     purchase.supplier_id === input.supplierId &&
@@ -107,72 +116,65 @@ export async function findPurchaseReplay(connection: PoolConnection, input: Crea
       );
     });
 
-    if(!sameRequest){
-      throw new AppError(
-        "Idempotency key was used for a different request",
+  if (!sameRequest) {
+    throw new AppError(
+      "Idempotency key was used for a different request",
       409,
       "IDEMPOTENCY_CONFLICT",
-      )
-    }
+    );
+  }
 
-    return{
-      id: purchase.id,
-      purchaseNo: purchase.purchase_no,
-      totalAmount: purchase.total_amount,
-      receivedAt: purchase.received_at
-
-    }
-
+  return {
+    id: purchase.id,
+    purchaseNo: purchase.purchase_no,
+    totalAmount: purchase.total_amount,
+    receivedAt: purchase.received_at,
+  };
 }
 
-export async function createPurchase(input: CreatePurchaseInput, receivedBy: string){
-  const connection = await pool.getConnection()
+export async function createPurchase(
+  input: CreatePurchaseInput,
+  receivedBy: string,
+) {
+  const connection = await pool.getConnection();
 
-  try{
-    await connection.beginTransaction()
+  try {
+    await connection.beginTransaction();
 
     ////////////////////////////////
 
-    const replay = await findPurchaseReplay(connection, input, receivedBy)
+    const replay = await findPurchaseReplay(connection, input, receivedBy);
 
-    if(replay){
-       await connection.commit();
-  return { purchase: replay, replayed: true };
+    if (replay) {
+      await connection.commit();
+      return { purchase: replay, replayed: true };
     }
     ////////////////////////////
 
-    if(input.supplierId !== null){
-      const supplier = await purchaseRepository.getSupplierForReceiving(connection, input.supplierId)
+    if (input.supplierId !== null) {
+      const supplier = await purchaseRepository.getSupplierForReceiving(
+        connection,
+        input.supplierId,
+      );
 
-      if(!supplier){
-         throw new AppError(
-          "Supplier not found",
-          404,
-          "SUPPLIER_NOT_FOUND",
-         );
+      if (!supplier) {
+        throw new AppError("Supplier not found", 404, "SUPPLIER_NOT_FOUND");
       }
 
-      if(!supplier.is_active){
-        throw new AppError(
-          "Supplier is inactive",
-          409,
-          "SUPPLIER_INACTIVE",
-        )
+      if (!supplier.is_active) {
+        throw new AppError("Supplier is inactive", 409, "SUPPLIER_INACTIVE");
       }
     }
 
-      ////////////////////////////////
-      // Product Units နဲ့ Products ကို ရှာပြီး Lock လုပ်ခြင်း
+    ////////////////////////////////
+    // Product Units နဲ့ Products ကို ရှာပြီး Lock လုပ်ခြင်း
 
-      const unitIds = [
-      ...new Set(input.items.map((item) => item.productUnitId)),
-    ];
+    const unitIds = [...new Set(input.items.map((item) => item.productUnitId))];
 
-    const references =
-      await purchaseRepository.getPurchaseUnitReferences(
-        connection,
-        unitIds,
-      );
+    const references = await purchaseRepository.getPurchaseUnitReferences(
+      connection,
+      unitIds,
+    );
 
     if (references.length !== unitIds.length) {
       throw new AppError(
@@ -193,26 +195,17 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
     const products = [];
 
     for (const productId of productIds) {
-      const product =
-        await purchaseRepository.lockProductForReceiving(
-          connection,
-          productId,
-        );
+      const product = await purchaseRepository.lockProductForReceiving(
+        connection,
+        productId,
+      );
 
       if (!product) {
-        throw new AppError(
-          "Product not found",
-          404,
-          "PRODUCT_NOT_FOUND",
-        );
+        throw new AppError("Product not found", 404, "PRODUCT_NOT_FOUND");
       }
 
       if (!product.is_active) {
-        throw new AppError(
-          "Product is inactive",
-          409,
-          "PRODUCT_INACTIVE",
-        );
+        throw new AppError("Product is inactive", 409, "PRODUCT_INACTIVE");
       }
 
       products.push(product);
@@ -221,13 +214,12 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
     ///////////////////////////////////////
 
     const units = await purchaseRepository.getUnitsForReceiving(
-      connection, unitIds
-    )
+      connection,
+      unitIds,
+    );
 
-      for (const item of input.items) {
-      const unit = units.find(
-        (row) => row.id === item.productUnitId,
-      );
+    for (const item of input.items) {
+      const unit = units.find((row) => row.id === item.productUnitId);
 
       if (!unit) {
         throw new AppError(
@@ -237,11 +229,7 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
         );
       }
 
-      if (
-        !unit.is_active ||
-        !unit.shared_unit_active ||
-        !unit.can_purchase
-      ) {
+      if (!unit.is_active || !unit.shared_unit_active || !unit.can_purchase) {
         throw new AppError(
           "Product unit is unavailable for purchasing",
           409,
@@ -251,7 +239,7 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
     }
 
     //////////////////////////////
-    
+
     let totalCents = 0n;
 
     for (const item of input.items) {
@@ -266,29 +254,22 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
       );
     }
 
-    const purchaseId = await purchaseRepository.insertPurchase(
-      connection,
-      {
-        purchaseNo: `PUR-${randomUUID()}`,
-        supplierId: input.supplierId,
-        totalAmount: formatDecimal(totalCents, 2),
-        notes: input.notes,
-        receivedBy,
-        idempotencyKey: input.idempotencyKey,
-      },
-    );
+    const purchaseId = await purchaseRepository.insertPurchase(connection, {
+      purchaseNo: `PUR-${randomUUID()}`,
+      supplierId: input.supplierId,
+      totalAmount: formatDecimal(totalCents, 2),
+      notes: input.notes,
+      receivedBy,
+      idempotencyKey: input.idempotencyKey,
+    });
 
     /////////////////////////////////////
     // Purchase Items, Stock နဲ့ Movement သိမ်းခြင်း
 
     for (const item of input.items) {
-      const unit = units.find(
-        (row) => row.id === item.productUnitId,
-      )!;
+      const unit = units.find((row) => row.id === item.productUnitId)!;
 
-      const product = products.find(
-        (row) => row.id === unit.product_id,
-      )!;
+      const product = products.find((row) => row.id === unit.product_id)!;
 
       const factor = BigInt(unit.conversion_factor);
       const baseQuantity = BigInt(item.quantity) * factor;
@@ -317,8 +298,7 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
 
       // Cents → six-decimal MMK, divided by conversion factor.
       // Round to nearest micro-MMK; ties round up.
-      const baseCostMicros =
-        (costCents * 10000n + factor / 2n) / factor;
+      const baseCostMicros = (costCents * 10000n + factor / 2n) / factor;
 
       if (baseCostMicros > MAX_DECIMAL_VALUE) {
         throw new AppError(
@@ -328,8 +308,9 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
         );
       }
 
-      const purchaseItemId =
-        await purchaseRepository.insertPurchaseItem(connection, {
+      const purchaseItemId = await purchaseRepository.insertPurchaseItem(
+        connection,
+        {
           purchaseId,
           productId: product.id,
           productUnitId: unit.id,
@@ -340,7 +321,8 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
           baseQuantity: Number(baseQuantity),
           unitCost: formatDecimal(costCents, 2),
           lineTotal: formatDecimal(lineTotalCents, 2),
-        });
+        },
+      );
 
       await purchaseRepository.updateReceivedStock(
         connection,
@@ -386,20 +368,15 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
       },
       replayed: false,
     };
-    
-  } catch(error){
-    await connection.rollback()
+  } catch (error) {
+    await connection.rollback();
 
     if (
       error instanceof Error &&
       "code" in error &&
       error.code === "ER_DUP_ENTRY"
     ) {
-      const replay = await findPurchaseReplay(
-        connection,
-        input,
-        receivedBy,
-      );
+      const replay = await findPurchaseReplay(connection, input, receivedBy);
 
       if (replay) {
         return { purchase: replay, replayed: true };
@@ -407,11 +384,7 @@ export async function createPurchase(input: CreatePurchaseInput, receivedBy: str
     }
 
     throw error;
-
-  } finally{
-
-    connection.release()
+  } finally {
+    connection.release();
   }
 }
-
-

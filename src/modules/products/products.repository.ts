@@ -1,7 +1,10 @@
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import pool from "../../config/db.js";
-import type { CreateProductInput, ListProductsQuery } from "./products.schema.js";
+import type {
+  CreateProductInput,
+  ListProductsQuery,
+} from "./products.schema.js";
 
 interface ProductRow extends RowDataPacket {
   id: string;
@@ -90,7 +93,9 @@ export async function listProducts(query: ListProductsQuery, offset: number) {
   return { rows, total: Number(countRows[0]!.total) };
 }
 
-export async function getProductById(id: string): Promise<ProductDetailRow | null> {
+export async function getProductById(
+  id: string,
+): Promise<ProductDetailRow | null> {
   const [rows] = await pool.execute<ProductDetailRow[]>(
     `SELECT
        p.id, p.sku, p.name, p.category_id, p.base_unit_id,
@@ -109,7 +114,9 @@ export async function getProductById(id: string): Promise<ProductDetailRow | nul
   return rows[0] ?? null;
 }
 
-export async function getProductUnits(productId: string): Promise<ProductUnitRow[]> {
+export async function getProductUnits(
+  productId: string,
+): Promise<ProductUnitRow[]> {
   const [rows] = await pool.execute<ProductUnitRow[]>(
     `SELECT
        pu.id, pu.unit_id, pu.conversion_factor, pu.barcode,
@@ -130,7 +137,10 @@ interface ActiveReferenceRow extends RowDataPacket {
   is_active: 0 | 1;
 }
 
-export async function getCategoryForCreate(connection: PoolConnection, id: string) {
+export async function getCategoryForCreate(
+  connection: PoolConnection,
+  id: string,
+) {
   const [rows] = await connection.execute<ActiveReferenceRow[]>(
     `SELECT id, is_active FROM categories WHERE id = ? FOR SHARE`,
     [id],
@@ -138,7 +148,10 @@ export async function getCategoryForCreate(connection: PoolConnection, id: strin
   return rows[0] ?? null;
 }
 
-export async function getUnitsForCreate(connection: PoolConnection, ids: string[]) {
+export async function getUnitsForCreate(
+  connection: PoolConnection,
+  ids: string[],
+) {
   const placeholders = ids.map(() => "?").join(", ");
   const [rows] = await connection.execute<ActiveReferenceRow[]>(
     `SELECT id, is_active FROM units WHERE id IN (${placeholders}) ORDER BY id FOR SHARE`,
@@ -147,13 +160,23 @@ export async function getUnitsForCreate(connection: PoolConnection, ids: string[
   return rows;
 }
 
-export async function createProduct(connection: PoolConnection, input: CreateProductInput) {
+export async function createProduct(
+  connection: PoolConnection,
+  input: CreateProductInput,
+) {
   await connection.execute(
     `INSERT INTO products (
        sku, name, category_id, base_unit_id, image_path, min_stock_level,
        created_at, updated_at
      ) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-    [input.sku, input.name, input.categoryId, input.baseUnitId, input.imagePath, input.minStockLevel],
+    [
+      input.sku,
+      input.name,
+      input.categoryId,
+      input.baseUnitId,
+      input.imagePath,
+      input.minStockLevel,
+    ],
   );
 
   const [rows] = await connection.execute<(RowDataPacket & { id: string })[]>(
@@ -172,11 +195,23 @@ export async function createProductUnit(
        product_id, unit_id, conversion_factor, barcode, selling_price,
        can_purchase, can_sell, is_active, created_at, updated_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-    [productId, unit.unitId, unit.conversionFactor, unit.barcode, unit.sellingPrice, unit.canPurchase, unit.canSell, unit.isActive ?? true],
+    [
+      productId,
+      unit.unitId,
+      unit.conversionFactor,
+      unit.barcode,
+      unit.sellingPrice,
+      unit.canPurchase,
+      unit.canSell,
+      unit.isActive ?? true,
+    ],
   );
 }
 
-export async function getProductForUpdate(connection: PoolConnection, id: string) {
+export async function getProductForUpdate(
+  connection: PoolConnection,
+  id: string,
+) {
   const [rows] = await connection.execute<ProductRow[]>(
     `SELECT id, sku, name, category_id, base_unit_id, image_path,
        stock_quantity, min_stock_level, is_active
@@ -186,7 +221,10 @@ export async function getProductForUpdate(connection: PoolConnection, id: string
   return rows[0] ?? null;
 }
 
-export async function getProductUnitsForUpdate(connection: PoolConnection, productId: string) {
+export async function getProductUnitsForUpdate(
+  connection: PoolConnection,
+  productId: string,
+) {
   const [rows] = await connection.execute<StoredProductUnitRow[]>(
     `SELECT id, unit_id, conversion_factor, barcode, selling_price,
        can_purchase, can_sell, is_active
@@ -196,8 +234,13 @@ export async function getProductUnitsForUpdate(connection: PoolConnection, produ
   return rows;
 }
 
-export async function hasProductUnitHistory(connection: PoolConnection, productUnitId: string) {
-  const [rows] = await connection.execute<(RowDataPacket & { used: number | string })[]>(
+export async function hasProductUnitHistory(
+  connection: PoolConnection,
+  productUnitId: string,
+) {
+  const [rows] = await connection.execute<
+    (RowDataPacket & { used: number | string })[]
+  >(
     `SELECT (
        EXISTS(SELECT 1 FROM purchase_items WHERE product_unit_id = ?)
        OR EXISTS(SELECT 1 FROM sale_items WHERE product_unit_id = ?)
@@ -210,12 +253,25 @@ export async function hasProductUnitHistory(connection: PoolConnection, productU
 export async function updateProduct(
   connection: PoolConnection,
   id: string,
-  data: { sku: string; name: string; categoryId: string | null; imagePath: string | null; minStockLevel: number },
+  data: {
+    sku: string;
+    name: string;
+    categoryId: string | null;
+    imagePath: string | null;
+    minStockLevel: number;
+  },
 ): Promise<void> {
   await connection.execute(
     `UPDATE products SET sku = ?, name = ?, category_id = ?, image_path = ?,
        min_stock_level = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
-    [data.sku, data.name, data.categoryId, data.imagePath, data.minStockLevel, id],
+    [
+      data.sku,
+      data.name,
+      data.categoryId,
+      data.imagePath,
+      data.minStockLevel,
+      id,
+    ],
   );
 }
 
@@ -228,11 +284,22 @@ export async function updateProductUnit(
     `UPDATE product_units SET conversion_factor = ?, barcode = ?, selling_price = ?,
        can_purchase = ?, can_sell = ?, is_active = ?, updated_at = UTC_TIMESTAMP(3)
      WHERE id = ?`,
-    [data.conversionFactor, data.barcode, data.sellingPrice, data.canPurchase, data.canSell, data.isActive, id],
+    [
+      data.conversionFactor,
+      data.barcode,
+      data.sellingPrice,
+      data.canPurchase,
+      data.canSell,
+      data.isActive,
+      id,
+    ],
   );
 }
 
-export async function updateProductStatus(id: string, isActive: boolean): Promise<void> {
+export async function updateProductStatus(
+  id: string,
+  isActive: boolean,
+): Promise<void> {
   await pool.execute(
     `UPDATE products SET is_active = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
     [isActive, id],

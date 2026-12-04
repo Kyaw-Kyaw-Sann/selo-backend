@@ -1,7 +1,12 @@
 import { AppError } from "../../utils/app.error.js";
 import { randomUUID } from "node:crypto";
 import * as customersRepository from "./customers.repository.js";
-import type { CreateCustomerInput, ListCustomersQuery, ListLoyaltyTransactionsQuery, UpdateCustomerInput } from "./customers.schema.js";
+import type {
+  CreateCustomerInput,
+  ListCustomersQuery,
+  ListLoyaltyTransactionsQuery,
+  UpdateCustomerInput,
+} from "./customers.schema.js";
 
 export async function listCustomers(query: ListCustomersQuery) {
   const offset = (query.page - 1) * query.limit;
@@ -49,8 +54,12 @@ export async function createCustomer(input: CreateCustomerInput) {
   try {
     id = await customersRepository.createCustomer("MEM-" + randomUUID(), input);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ER_DUP_ENTRY" &&
-        error.message.includes("uq_customers_phone")) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ER_DUP_ENTRY" &&
+      error.message.includes("uq_customers_phone")
+    ) {
       throw new AppError("Phone already exists", 409, "CUSTOMER_PHONE_EXISTS");
     }
     throw error;
@@ -63,8 +72,12 @@ export async function updateCustomer(id: string, input: UpdateCustomerInput) {
   try {
     await customersRepository.updateCustomer(id, input);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ER_DUP_ENTRY" &&
-        error.message.includes("uq_customers_phone")) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ER_DUP_ENTRY" &&
+      error.message.includes("uq_customers_phone")
+    ) {
       throw new AppError("Phone already exists", 409, "CUSTOMER_PHONE_EXISTS");
     }
     throw error;
@@ -95,7 +108,10 @@ export async function getCustomerLoyalty(id: string) {
   };
 }
 
-export async function listLoyaltyTransactions(id: string, query: ListLoyaltyTransactionsQuery) {
+export async function listLoyaltyTransactions(
+  id: string,
+  query: ListLoyaltyTransactionsQuery,
+) {
   await getCustomerById(id);
   const result = await customersRepository.listLoyaltyTransactions(id, query);
   return {

@@ -55,6 +55,4 @@ export const updateUserStatusSchema = z
   })
   .strict();
 
-export type UpdateUserStatusInput = z.infer<
-  typeof updateUserStatusSchema
->;
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;

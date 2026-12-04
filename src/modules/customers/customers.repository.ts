@@ -1,6 +1,11 @@
 import type { RowDataPacket } from "mysql2";
 import pool from "../../config/db.js";
-import type { CreateCustomerInput, ListCustomersQuery, ListLoyaltyTransactionsQuery, UpdateCustomerInput } from "./customers.schema.js";
+import type {
+  CreateCustomerInput,
+  ListCustomersQuery,
+  ListLoyaltyTransactionsQuery,
+  UpdateCustomerInput,
+} from "./customers.schema.js";
 
 interface CustomerRow extends RowDataPacket {
   id: string;
@@ -31,15 +36,16 @@ export async function listCustomers(query: ListCustomersQuery, offset: number) {
     [...values, query.limit, offset],
   );
 
-  const [counts] = await pool.execute<(RowDataPacket & { total: string | number })[]>(
-    `SELECT COUNT(*) AS total FROM customers ${where}`,
-    values,
-  );
+  const [counts] = await pool.execute<
+    (RowDataPacket & { total: string | number })[]
+  >(`SELECT COUNT(*) AS total FROM customers ${where}`, values);
 
   return { rows, total: Number(counts[0]!.total) };
 }
 
-export async function getCustomerById(id: string): Promise<CustomerDetailRow | null> {
+export async function getCustomerById(
+  id: string,
+): Promise<CustomerDetailRow | null> {
   const [rows] = await pool.execute<CustomerDetailRow[]>(
     `SELECT id, member_no, name, phone, points_balance, is_active,
             notes, created_at, updated_at
@@ -50,7 +56,10 @@ export async function getCustomerById(id: string): Promise<CustomerDetailRow | n
   return rows[0] ?? null;
 }
 
-export async function createCustomer(memberNo: string, input: CreateCustomerInput) {
+export async function createCustomer(
+  memberNo: string,
+  input: CreateCustomerInput,
+) {
   const connection = await pool.getConnection();
   try {
     await connection.execute(
@@ -79,7 +88,9 @@ export async function updateCustomer(id: string, input: UpdateCustomerInput) {
   }
 
   await pool.execute(
-    "UPDATE customers SET " + assignments.join(", ") + ", updated_at = UTC_TIMESTAMP(3) WHERE id = ?",
+    "UPDATE customers SET " +
+      assignments.join(", ") +
+      ", updated_at = UTC_TIMESTAMP(3) WHERE id = ?",
     [...values, id],
   );
 }
@@ -138,7 +149,10 @@ interface LoyaltyTransactionRow extends RowDataPacket {
   created_at: Date;
 }
 
-export async function listLoyaltyTransactions(id: string, query: ListLoyaltyTransactionsQuery) {
+export async function listLoyaltyTransactions(
+  id: string,
+  query: ListLoyaltyTransactionsQuery,
+) {
   const conditions = ["lt.customer_id = ?"];
   const values: string[] = [id];
   if (query.type !== "ALL") {
@@ -167,9 +181,8 @@ export async function listLoyaltyTransactions(id: string, query: ListLoyaltyTran
      ORDER BY lt.created_at DESC, lt.id DESC LIMIT ? OFFSET ?`,
     [...values, query.limit, (query.page - 1) * query.limit],
   );
-  const [counts] = await pool.execute<(RowDataPacket & { total: string | number })[]>(
-    `SELECT COUNT(*) AS total FROM loyalty_transactions lt ${where}`,
-    values,
-  );
+  const [counts] = await pool.execute<
+    (RowDataPacket & { total: string | number })[]
+  >(`SELECT COUNT(*) AS total FROM loyalty_transactions lt ${where}`, values);
   return { rows, total: Number(counts[0]!.total) };
 }
