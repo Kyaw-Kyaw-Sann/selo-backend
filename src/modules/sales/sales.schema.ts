@@ -1,4 +1,5 @@
 import z from "zod";
+import { customerIdParamsSchema } from "../customers/customers.schema.js";
 
 export const listSalesQuerySchema = z.object({
     search: z.string().trim().max(50).default(""),
@@ -37,6 +38,8 @@ const saleProductUnitIdSchema = z.string()
 
 export const createSaleSchema = z.strictObject({
   idempotencyKey: z.string().trim().min(1, "Idempotency key is required").max(150),
+  customerId: customerIdParamsSchema.shape.id.nullable().default(null),
+  loyaltyRedeemedPoints: z.number().int().min(0).max(2147483647).default(0),
   items: z.array(z.strictObject({
     productUnitId: saleProductUnitIdSchema,
     quantity: z.number().int().min(1, "Quantity must be greater than zero").max(2147483647),
@@ -54,7 +57,14 @@ export const createSaleSchema = z.strictObject({
       manuallyConfirmed: z.literal(true, "QR payment must be manually confirmed"),
       referenceNo: z.string().trim().min(1).max(100).nullable().default(null),
     }),
-  ]),
+  ]).nullable().default(null),
+}).superRefine((input, context) => {
+  if (input.loyaltyRedeemedPoints > 0 && input.loyaltyRedeemedPoints < 100) {
+    context.addIssue({ code: "custom", path: ["loyaltyRedeemedPoints"], message: "Redeem at least 100 points" });
+  }
+  if (input.loyaltyRedeemedPoints > 0 && input.customerId === null) {
+    context.addIssue({ code: "custom", path: ["customerId"], message: "Select a customer to redeem points" });
+  }
 });
 
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;

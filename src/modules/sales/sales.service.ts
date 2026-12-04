@@ -22,9 +22,13 @@ function checkoutResponse(row: NonNullable<Awaited<ReturnType<typeof salesReposi
     id: row.id,
     saleNo: row.sale_no,
     subtotal: row.subtotal,
+    customerId: row.customer_id,
+    loyaltyRedeemedPoints: row.loyalty_redeemed_points,
+    loyaltyRedeemedValue: row.loyalty_redeemed_value,
+    loyaltyEarnedPoints: row.loyalty_earned_points,
     totalPayable: row.total_payable,
     completedAt: row.completed_at,
-    payment: {
+    payment: row.payment_method === null ? null : {
       method: row.payment_method,
       amount: row.payment_amount,
       tenderedAmount: row.tendered_amount,
@@ -39,13 +43,15 @@ async function findSaleReplay(db: PoolConnection, input: CreateSaleInput, cashie
   if (!sale) return null;
 
   const payment = input.payment;
-  const samePayment = sale.payment_method === payment.method && (
-    payment.method === "CASH"
+  let samePayment = sale.payment_method === null && payment === null;
+  if (payment && sale.payment_method === payment.method) {
+    samePayment = payment.method === "CASH"
       ? sale.tendered_amount !== null &&
         toMinorUnits(sale.tendered_amount) === toMinorUnits(payment.tenderedAmount)
-      : sale.reference_no === payment.referenceNo
-  );
-  if (sale.cashier_id !== cashierId || sale.customer_id !== null || !samePayment) {
+      : sale.reference_no === payment.referenceNo;
+  }
+  if (sale.cashier_id !== cashierId || sale.customer_id !== input.customerId ||
+      sale.loyalty_redeemed_points !== input.loyaltyRedeemedPoints || !samePayment) {
     throw new AppError("Idempotency key was used for a different request", 409, "IDEMPOTENCY_CONFLICT");
   }
 
@@ -70,6 +76,16 @@ export async function createSale(input: CreateSaleInput, cashierId: string) {
     // Reserve the unique key before locking stock so a concurrent retry waits
     // for this checkout to commit or roll back, even if it uses up the stock.
     const saleId = await salesRepository.reserveSale(db, `SAL-${randomUUID()}`, cashierId, input.idempotencyKey);
+    // Lock the member before stock rows so simultaneous sales share a current balance.
+    let customer = null;
+    if (input.customerId !== null) {
+      customer = await salesRepository.lockSaleCustomer(db, input.customerId);
+      if (!customer) throw new AppError("Customer not found", 404, "CUSTOMER_NOT_FOUND");
+      if (!customer.is_active) throw new AppError("Customer is inactive", 409, "CUSTOMER_INACTIVE");
+      if (input.loyaltyRedeemedPoints > customer.points_balance) {
+        throw new AppError("Insufficient loyalty points", 409, "INSUFFICIENT_POINTS");
+      }
+    }
     const unitIds = [...new Set(input.items.map((item) => item.productUnitId))];
     const references = await salesRepository.getSaleUnitReferences(db, unitIds);
     if (references.length !== unitIds.length) {
@@ -117,15 +133,28 @@ export async function createSale(input: CreateSaleInput, cashierId: string) {
     if (subtotal > MAX_MONEY) {
       throw new AppError("Sale total exceeds the supported limit", 400, "AMOUNT_LIMIT_EXCEEDED");
     }
-    const tendered = input.payment.method === "CASH" ? toMinorUnits(input.payment.tenderedAmount) : null;
-    if (tendered !== null && tendered < subtotal) {
+    const redeemedValue = BigInt(input.loyaltyRedeemedPoints) * 1000n;
+    if (redeemedValue > subtotal) {
+      throw new AppError("Redeemed points exceed the sale value", 400, "REDEMPTION_EXCEEDS_TOTAL");
+    }
+    const totalPayable = subtotal - redeemedValue;
+    const earnedPoints = customer ? totalPayable / 100000n : 0n;
+    const balanceAfterRedemption = (customer?.points_balance ?? 0) - input.loyaltyRedeemedPoints;
+    if (BigInt(balanceAfterRedemption) + earnedPoints > 2147483647n) {
+      throw new AppError("Points balance exceeds the supported limit", 400, "POINTS_LIMIT_EXCEEDED");
+    }
+    if (totalPayable > 0n && input.payment === null) {
+      throw new AppError("Payment is required for the amount payable", 400, "PAYMENT_REQUIRED");
+    }
+    const tendered = input.payment?.method === "CASH" ? toMinorUnits(input.payment.tenderedAmount) : null;
+    if (tendered !== null && tendered < totalPayable) {
       throw new AppError("Cash tendered is less than the amount payable", 400, "INSUFFICIENT_TENDERED_AMOUNT");
     }
-    const payment = {
+    const payment = input.payment === null ? null : {
       method: input.payment.method,
-      amount: formatMoney(subtotal),
+      amount: formatMoney(totalPayable),
       tenderedAmount: tendered === null ? null : formatMoney(tendered),
-      changeAmount: formatMoney(tendered === null ? 0n : tendered - subtotal),
+      changeAmount: formatMoney(tendered === null ? 0n : tendered - totalPayable),
       referenceNo: input.payment.method === "QR" ? input.payment.referenceNo : null,
     };
 
@@ -146,7 +175,26 @@ export async function createSale(input: CreateSaleInput, cashierId: string) {
       await salesRepository.deductSaleStock(db, { productId: product.id, saleItemId, before, after, cashierId });
     }
 
-    await salesRepository.finalizeSale(db, saleId, cashierId, payment);
+    await salesRepository.finalizeSale(db, saleId, cashierId, {
+      customerId: input.customerId,
+      subtotal: formatMoney(subtotal),
+      totalPayable: formatMoney(totalPayable),
+      redeemedPoints: input.loyaltyRedeemedPoints,
+      redeemedValue: formatMoney(redeemedValue),
+      earnedPoints: Number(earnedPoints),
+    }, payment);
+    if (customer && input.loyaltyRedeemedPoints > 0) {
+      await salesRepository.recordSalePoints(db, {
+        customerId: customer.id, saleId, cashierId, type: "REDEEM",
+        change: -input.loyaltyRedeemedPoints, balance: balanceAfterRedemption,
+      });
+    }
+    if (customer && earnedPoints > 0n) {
+      await salesRepository.recordSalePoints(db, {
+        customerId: customer.id, saleId, cashierId, type: "EARN",
+        change: Number(earnedPoints), balance: balanceAfterRedemption + Number(earnedPoints),
+      });
+    }
     const sale = await salesRepository.getCheckoutByKey(db, input.idempotencyKey);
     if (!sale) throw new AppError("Internal server error", 500, "INTERNAL_SERVER_ERROR");
     await db.commit();
@@ -206,6 +254,12 @@ export async function getSaleById(id: string, role: "OWNER" | "CASHIER"){
     saleNo: sale.sale_no,
     cashierId: sale.cashier_id,
     cashierName: sale.cashier_name,
+    customerId: sale.customer_id,
+    customerName: sale.customer_name,
+    memberNo: sale.member_no,
+    loyaltyRedeemedPoints: sale.loyalty_redeemed_points,
+    loyaltyRedeemedValue: sale.loyalty_redeemed_value,
+    loyaltyEarnedPoints: sale.loyalty_earned_points,
     subtotal: sale.subtotal,
     totalPayable: sale.total_payable,
     completedAt: sale.completed_at,

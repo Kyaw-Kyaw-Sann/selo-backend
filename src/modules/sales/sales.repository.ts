@@ -19,6 +19,12 @@ interface SaleCountRow extends RowDataPacket {
 }
 
 interface SaleDetailRow extends SaleRow {
+  customer_id: string | null;
+  customer_name: string | null;
+  member_no: string | null;
+  loyalty_redeemed_points: number;
+  loyalty_redeemed_value: string;
+  loyalty_earned_points: number;
   created_at: Date;
   payment_id: string | null;
   payment_amount: string | null;
@@ -118,6 +124,12 @@ export async function getSaleById(id: string): Promise<SaleDetailRow | null> {
        s.total_payable,
        s.completed_at,
        s.created_at,
+       s.customer_id,
+       customer.name AS customer_name,
+       customer.member_no,
+       s.loyalty_redeemed_points,
+       s.loyalty_redeemed_value,
+       s.loyalty_earned_points,
        payment.id AS payment_id,
        payment.method AS payment_method,
        payment.amount AS payment_amount,
@@ -128,6 +140,7 @@ export async function getSaleById(id: string): Promise<SaleDetailRow | null> {
        payment.confirmed_at
      FROM sales s
      JOIN users staff ON staff.id = s.cashier_id
+     LEFT JOIN customers customer ON customer.id = s.customer_id
      LEFT JOIN sale_payments payment ON payment.sale_id = s.id
      WHERE s.id = ?
      LIMIT 1`,
@@ -166,12 +179,14 @@ export async function getSaleItem(
 type CheckoutRow = RowDataPacket & Pick<SaleDetailRow,
   "id" | "sale_no" | "cashier_id" | "subtotal" | "total_payable" |
   "completed_at" | "payment_method" | "payment_amount" | "tendered_amount" |
-  "change_amount" | "reference_no"
+  "change_amount" | "reference_no" | "loyalty_redeemed_points" |
+  "loyalty_redeemed_value" | "loyalty_earned_points"
 > & { customer_id: string | null };
 
 export async function getCheckoutByKey(db: PoolConnection, key: string) {
   const [rows] = await db.execute<CheckoutRow[]>(
     `SELECT s.id, s.sale_no, s.cashier_id, s.customer_id, s.subtotal,
+            s.loyalty_redeemed_points, s.loyalty_redeemed_value, s.loyalty_earned_points,
             s.total_payable, s.completed_at, p.method AS payment_method,
             p.amount AS payment_amount, p.tendered_amount, p.change_amount, p.reference_no
      FROM sales s
@@ -288,23 +303,67 @@ export async function deductSaleStock(db: PoolConnection, movement: {
   );
 }
 
-export async function finalizeSale(db: PoolConnection, saleId: string, cashierId: string, payment: {
+export async function finalizeSale(db: PoolConnection, saleId: string, cashierId: string, totals: {
+  customerId: string | null;
+  subtotal: string;
+  totalPayable: string;
+  redeemedPoints: number;
+  redeemedValue: string;
+  earnedPoints: number;
+}, payment: {
   method: "CASH" | "QR";
   amount: string;
   tenderedAmount: string | null;
   changeAmount: string;
   referenceNo: string | null;
-}) {
+} | null) {
   await db.execute(
-    "UPDATE sales SET subtotal = ?, total_payable = ?, completed_at = UTC_TIMESTAMP(3) WHERE id = ?",
-    [payment.amount, payment.amount, saleId],
+    `UPDATE sales SET customer_id = ?, subtotal = ?, total_payable = ?,
+       loyalty_redeemed_points = ?, loyalty_redeemed_value = ?, loyalty_earned_points = ?,
+       completed_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+    [totals.customerId, totals.subtotal, totals.totalPayable, totals.redeemedPoints,
+      totals.redeemedValue, totals.earnedPoints, saleId],
   );
+  if (!payment) return;
   await db.execute(
     `INSERT INTO sale_payments (
        sale_id, method, amount, tendered_amount, change_amount, reference_no, confirmed_by, confirmed_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
     [saleId, payment.method, payment.amount, payment.tenderedAmount,
       payment.changeAmount, payment.referenceNo, cashierId],
+  );
+}
+
+export async function lockSaleCustomer(db: PoolConnection, id: string) {
+  const [rows] = await db.execute<(RowDataPacket & {
+    id: string;
+    is_active: number;
+    points_balance: number;
+  })[]>(
+    "SELECT id, is_active, points_balance FROM customers WHERE id = ? FOR UPDATE",
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+export async function recordSalePoints(db: PoolConnection, entry: {
+  customerId: string;
+  saleId: string;
+  cashierId: string;
+  type: "EARN" | "REDEEM";
+  change: number;
+  balance: number;
+}) {
+  await db.execute(
+    "UPDATE customers SET points_balance = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ?",
+    [entry.balance, entry.customerId],
+  );
+  await db.execute(
+    `INSERT INTO loyalty_transactions (
+       customer_id, type, points_change, balance_after, sale_id, performed_by, operation_key, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+    [entry.customerId, entry.type, entry.change, entry.balance, entry.saleId,
+      entry.cashierId, `sale:${entry.saleId}:${entry.type.toLowerCase()}`],
   );
 }
 
