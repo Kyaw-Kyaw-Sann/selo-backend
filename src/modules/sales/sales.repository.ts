@@ -176,6 +176,39 @@ export async function getSaleItem(
   return rows;
 }
 
+interface ReturnableSaleItemRow extends RowDataPacket {
+  id: string;
+  product_id: string;
+  product_unit_id: string;
+  product_name_snapshot: string;
+  unit_name_snapshot: string;
+  quantity: number;
+  conversion_factor: number;
+  unit_price: string;
+  returned_quantity: string | number;
+}
+
+export async function getReturnableSaleItems(saleId: string) {
+  const [rows] = await pool.execute<ReturnableSaleItemRow[]>(
+    `SELECT si.id, si.product_id, si.product_unit_id,
+       si.product_name_snapshot, si.unit_name_snapshot,
+       si.quantity, si.conversion_factor, si.unit_price,
+       COALESCE(returned.quantity, 0) AS returned_quantity
+     FROM sale_items si
+     LEFT JOIN (
+       SELECT sri.sale_item_id, SUM(sri.quantity) AS quantity
+       FROM sale_return_items sri
+       JOIN sale_returns sr ON sr.id = sri.sale_return_id
+       WHERE sr.sale_id = ?
+       GROUP BY sri.sale_item_id
+     ) returned ON returned.sale_item_id = si.id
+     WHERE si.sale_id = ?
+     ORDER BY si.id`,
+    [saleId, saleId],
+  );
+  return rows;
+}
+
 type CheckoutRow = RowDataPacket & Pick<SaleDetailRow,
   "id" | "sale_no" | "cashier_id" | "subtotal" | "total_payable" |
   "completed_at" | "payment_method" | "payment_amount" | "tendered_amount" |

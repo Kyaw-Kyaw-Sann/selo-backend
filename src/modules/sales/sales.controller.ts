@@ -39,6 +39,19 @@ export const listSales: RequestHandler = async (req, res) => {
     })
 }
 
+export const getReturnableSaleItems: RequestHandler = async (req, res) => {
+  const params = saleIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    throw new AppError("Invalid sale ID", 400, "VALIDATION_ERROR");
+  }
+  const data = await salesService.getReturnableSaleItems(params.data.id);
+  res.status(200).json({
+    success: true,
+    message: "Returnable items retrieved successfully",
+    data,
+  });
+};
+
 export const getSaleById: RequestHandler = async (req, res) => {
     const result = saleIdParamsSchema.safeParse(req.params)
 

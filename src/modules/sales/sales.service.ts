@@ -236,6 +236,33 @@ export async function listSales(query: ListSalesQuery) {
   };
 }
 
+export async function getReturnableSaleItems(id: string) {
+  const sale = await salesRepository.getSaleById(id);
+  if (!sale) {
+    throw new AppError("Sale not found", 404, "SALE_NOT_FOUND");
+  }
+  const items = await salesRepository.getReturnableSaleItems(id);
+  return {
+    saleId: sale.id,
+    saleNo: sale.sale_no,
+    items: items.map((item) => {
+      const returnedQuantity = Number(item.returned_quantity);
+      return {
+        saleItemId: item.id,
+        productId: item.product_id,
+        productUnitId: item.product_unit_id,
+        productName: item.product_name_snapshot,
+        unitName: item.unit_name_snapshot,
+        conversionFactor: item.conversion_factor,
+        unitPrice: item.unit_price,
+        soldQuantity: item.quantity,
+        returnedQuantity,
+        returnableQuantity: Math.max(0, item.quantity - returnedQuantity),
+      };
+    }),
+  };
+}
+
 export async function getSaleById(id: string, role: "OWNER" | "CASHIER"){
     const sale = await salesRepository.getSaleById(id)
 

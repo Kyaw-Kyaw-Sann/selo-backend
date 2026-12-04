@@ -10,6 +10,7 @@ router.use(requireAuth)
 
 router.get('/', salesController.listSales)
 router.post("/", validateBody(createSaleSchema), salesController.createSale);
+router.get("/:id/returnable-items", salesController.getReturnableSaleItems);
 router.get('/:id', salesController.getSaleById)
 
 export default router;
