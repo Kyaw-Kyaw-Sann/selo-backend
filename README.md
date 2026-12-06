@@ -1,99 +1,104 @@
-# Selo POS Backend
+﻿# Selo POS Backend
 
-ဆိုင်တစ်ဆိုင်အတွက် retail POS backend learning project ဖြစ်ပြီး TypeScript၊ Express နဲ့ MySQL ကို အသုံးပြုဖို့ ရည်ရွယ်ထားပါတယ်။ Currency က MMK၊ staff roles က `OWNER` နဲ့ `CASHIER` ဖြစ်ပါတယ်။
+REST API for a single-store retail POS learning project, built with TypeScript, Express, and MySQL using raw parameterized SQL. Currency is MMK, with Owner and Cashier roles.
 
-## လက်ရှိအခြေအနေ
+This project is still in development. Core workflows are implemented; final end-to-end verification is ongoing.
 
-**Phase 1 — Foundation** ကို တည်ဆောက်နေဆဲ ဖြစ်ပါတယ်။
+## Features
 
-- Express server နဲ့ `GET /health`
-- Zod ဖြင့် environment configuration validation
-- JSON request parsing
-- `AppError` နဲ့ common error middleware
-- Unknown routes အတွက် JSON `404`၊ malformed JSON အတွက် `400`
-- TypeScript development၊ typecheck နဲ့ build scripts
+- Cookie authentication and staff management
+- Products, product units, categories, and shared units
+- Stock balances, movement history, and manual adjustments
+- Suppliers and direct purchase receiving
+- Cash or manually confirmed QR checkout, sale history, and receipts
+- Customers, loyalty points, partial returns, and refunds
+- Sales, product, payment, inventory, and cashier reports
+- Role-based dashboard overview
 
-MySQL pool၊ database tables၊ authentication နဲ့ business APIs မရေးရသေးပါဘူး။ Folder နဲ့ placeholder files ရှိခြင်းကို feature ပြီးစီးခြင်းအဖြစ် မသတ်မှတ်ထားပါဘူး။
+## Requirements
 
-## Technology
-
-- TypeScript၊ Node.js၊ Express
-- MySQL 8.x၊ `mysql2/promise`၊ raw parameterized SQL — ဆက်လက်တည်ဆောက်ရန်
-- Zod၊ dotenv၊ tsx
-- bcrypt၊ JWT HttpOnly cookie authentication — ဆက်လက်တည်ဆောက်ရန်
-- Bruno နဲ့ MySQL Workbench — API/data verification အတွက်
+- Node.js 22.12+ and npm
+- MySQL 8.x and MySQL Workbench
+- [Selo frontend](https://github.com/Kyaw-Kyaw-Sann/selo-frontend) for browser use; Bruno is optional for API testing
 
 ## Local setup
 
-Node.js နဲ့ npm လိုအပ်ပါတယ်။ လက်ရှိ setup ကို Node.js `22.15.0` နဲ့ အသုံးပြုထားပါတယ်။
+### 1. Install
+
+```bash
+git clone https://github.com/Kyaw-Kyaw-Sann/selo-backend.git
+cd selo-backend
+npm ci
+```
+
+Copy `.env.example` to `.env`. In PowerShell:
 
 ```powershell
-npm ci
 Copy-Item .env.example .env
+```
+
+Set your MySQL credentials and `DB_NAME=selo`. Set `JWT_SECRET` to a random value of at least 32 characters. Keep `PORT=3000` and `FRONTEND_ORIGIN=http://localhost:5173` for the default local setup.
+
+### 2. Create the database
+
+In MySQL Workbench, run:
+
+```sql
+CREATE DATABASE selo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+On this fresh database, execute every SQL file in [database/migrations](database/migrations) in filename order, from `001` through `011`. Stop if a script fails. There is no automatic migration runner; these scripts are not intended to be rerun on existing tables.
+
+### 3. Add local demo accounts and catalog
+
+From the backend folder, with `.env` configured:
+
+```bash
+node --import tsx database/seeds/002_sample_catalog.ts
+```
+
+Sign in with either demo account:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Owner | demo.owner | SeloDemo123! |
+| Cashier | demo.aung | SeloDemo123! |
+
+These are public local-demo credentials. The seed stores bcrypt hashes and skips existing accounts; it does not reset their passwords. The older `001_initial_owner.sql` is not required for this demo setup.
+
+Catalog stock starts at zero. Receive a purchase in the app, or optionally run `database/seeds/003_sample_transactions.sql` once in Workbench after the catalog seed. For that script, enable stop-on-error; if it fails, run `ROLLBACK;` without executing the final `COMMIT;`. Do not reimport it into the same database.
+
+### 4. Run
+
+```bash
 npm run dev
 ```
 
-`.env` ရှိပြီးသားဆို copy လုပ်တဲ့အဆင့်ကို ကျော်ပါ။ Local secrets တွေကို Git ထဲ မတင်ပါနဲ့။
+- API: `http://localhost:3000/api`
+- Health check: `http://localhost:3000/health`
 
-| Variable | Default | အသုံးပြုပုံ |
-| --- | --- | --- |
-| `NODE_ENV` | `development` | `development`, `test`, `production` |
-| `PORT` | `3000` | HTTP port၊ integer `1–65535` |
-
-Configuration မှားရင် startup မှာ validation error နဲ့ ရပ်ပါမယ်။
+Run the frontend in a separate terminal. The server checks its database connection before starting.
 
 ## Commands
 
-| Command | အသုံးပြုပုံ |
+| Command | Purpose |
 | --- | --- |
-| `npm run dev` | Changes ရှိတိုင်း server restart လုပ်ရန် |
-| `npm run typecheck` | Output files မထုတ်ဘဲ TypeScript စစ်ရန် |
-| `npm run build` | `src/` ကို `dist/` ထဲ JavaScript အဖြစ် build လုပ်ရန် |
-| `npm start` | Build ထုတ်ပြီးသား `dist/server.js` ကို run ရန် |
+| `npm run dev` | Start development server with automatic restart |
+| `npm run typecheck` | Check TypeScript without emitting files |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled server after building |
 
-## Foundation smoke checks
+## API notes
 
-Server run ထားပြီး Bruno မှာ အောက်ပါ requests တွေ ပို့စစ်နိုင်ပါတယ်။ အောက်ကစာရင်းက စစ်ဆေးရန် expected results ဖြစ်ပြီး tests passed မှတ်တမ်း မဟုတ်ပါဘူး။
+Login uses `POST /api/auth/login` with JSON `{"username":"demo.owner","password":"SeloDemo123!"}`. Keep the returned HttpOnly cookie for authenticated requests. POST/PATCH requests, including login/logout, require `X-Selo-Request: 1` and JSON bodies use `Content-Type: application/json`.
 
-| Request | Expected result |
-| --- | --- |
-| `GET http://localhost:3000/health` | `200` နဲ့ အောက်ပါ JSON |
-| `GET http://localhost:3000/api/v1/unknown` | `404`, code `NOT_FOUND` |
-| `POST http://localhost:3000/health`၊ `Content-Type: application/json`၊ body `{"test":` | `400`, code `INVALID_JSON` |
+Use `/api`, not `/api/v1`. Keep both apps on `localhost` for local cookie authentication. IDs and money values are returned as strings; timestamps and report dates use UTC. QR payments are confirmed manually, without a payment gateway.
 
-လက်ရှိ health response:
+## Project layout
 
-```json
-{
-  "success": true,
-  "message": "Server is health"
-}
-```
+- `src/modules/`: feature routes, validation, controllers, services, and repositories
+- `src/config/` and `src/middlewares/`: configuration and shared request handling
+- `database/`: manual SQL migrations and local seeds
+- [selo.dbml](selo.dbml): database relationships
 
-`/health` က HTTP server အလုပ်လုပ်မှုကိုသာ စစ်ပြီး database connectivity ကို မစစ်သေးပါဘူး။ Business API base URL က `/api/v1` ဖြစ်ဖို့ သတ်မှတ်ထားပေမဲ့ business routes မရှိသေးပါဘူး။
-
-## Architecture နဲ့ V1 scope
-
-Request flow: `Route → Middleware → Controller → Service → Repository → MySQL`။ Business rules နဲ့ transactions ကို Service မှာ၊ parameterized SQL ကို Repository မှာ ထားပါမယ်။
-
-V1 design က **16 tables / 7 domains** နဲ့ **53 endpoints / 14 groups** ဖြစ်ပါတယ်။ Catalog၊ base-unit inventory၊ suppliers/purchasing၊ Cash/manual QR sales၊ customers/loyalty၊ partial returns/refunds၊ staff၊ reports နဲ့ dashboard တို့ ပါဝင်ဖို့ ရည်ရွယ်ထားပါတယ်။
-
-Stock နဲ့ points ကို negative မဖြစ်စေဖို့၊ historical snapshots ထိန်းဖို့၊ purchase/sale/return workflows တွေကို transactions၊ locking နဲ့ idempotency သုံးဖို့ သတ်မှတ်ထားပါတယ်။ Multi-branch၊ cashier shifts၊ Cash+QR split၊ payment gateway နဲ့ full accounting မပါဝင်ပါဘူး။
-
-## Development roadmap
-
-| Phase | အပိုင်း | အခြေအနေ |
-| --- | --- | --- |
-| 1 | Foundation | ဆောင်ရွက်နေဆဲ |
-| 2 | Database | မစရသေး |
-| 3 | Auth & Staff | မစရသေး |
-| 4 | Catalog | မစရသေး |
-| 5 | Inventory & Suppliers | မစရသေး |
-| 6 | Purchasing | မစရသေး |
-| 7 | Walk-in Sales & Payments | မစရသေး |
-| 8 | Customers & Loyalty | မစရသေး |
-| 9 | Returns & Refunds | မစရသေး |
-| 10 | Reports & Dashboard | မစရသေး |
-| 11 | Final Backend Verification | မစရသေး |
-
-Phase တစ်ခုစီမှာ implementation၊ Bruno API tests၊ သက်ဆိုင်ရာ Workbench data checks နဲ့ review ပြီး developer အတည်ပြုမှ နောက် phase ကို ဆက်ပါမယ်။ Backend ပြီးစီးပြီးမှ frontend ကို ဆက်လက်ဆွေးနွေးပါမယ်။
+Keep local secrets in `.env` and out of Git.
