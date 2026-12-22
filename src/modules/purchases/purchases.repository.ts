@@ -206,7 +206,7 @@ export async function getSupplierForReceiving(
     `SELECT id, is_active
      FROM suppliers
      WHERE id = ?
-     FOR SHARE`,
+     LOCK IN SHARE MODE`,
     [id],
   );
 
@@ -268,7 +268,7 @@ export async function getUnitsForReceiving(
      JOIN units u ON u.id = pu.unit_id
      WHERE pu.id IN (${placeholders})
      ORDER BY pu.id
-     FOR SHARE`,
+     LOCK IN SHARE MODE`,
     ids,
   );
 

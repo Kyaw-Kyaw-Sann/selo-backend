@@ -33,23 +33,34 @@ app.use(
 
 app.use(express.json())
 app.use(cookieParser())
-app.use("/api", csrfProtection);
 
-app.use('/api/auth', authRoutes)
-app.use('/api/users', userRoutes)
-app.use('/api/units', unitRoutes)
-app.use("/api/categories", categoriesRoutes);
-app.use("/api/products", productsRoutes);
-app.use("/api/suppliers", suppliersRoutes)
-app.use("/api/inventory", inventoryRoutes);
-app.use("/api/purchases", purchasesRoutes);
-app.use("/api/sales", salesRoutes);
-app.use("/api/customers", customersRoutes);
-app.use("/api/returns", returnsRoutes);
-app.use("/api/reports", reportRouter)
-app.use("/api/dashboard", dashboardRouter);
+const basePath = env.API_BASE_PATH
+  ? env.API_BASE_PATH.startsWith("/")
+    ? env.API_BASE_PATH
+    : `/${env.API_BASE_PATH}`
+  : "";
+const apiPrefixes = basePath ? ["/api", `${basePath}/api`] : ["/api"];
+const healthPaths = basePath
+  ? ["/health", `${basePath}/health`, "/api/health", `${basePath}/api/health`]
+  : ["/health", "/api/health"];
 
-app.get('/health', (_req, res)=>{
+app.use(apiPrefixes, csrfProtection);
+
+app.use(apiPrefixes.map((p) => `${p}/auth`), authRoutes);
+app.use(apiPrefixes.map((p) => `${p}/users`), userRoutes);
+app.use(apiPrefixes.map((p) => `${p}/units`), unitRoutes);
+app.use(apiPrefixes.map((p) => `${p}/categories`), categoriesRoutes);
+app.use(apiPrefixes.map((p) => `${p}/products`), productsRoutes);
+app.use(apiPrefixes.map((p) => `${p}/suppliers`), suppliersRoutes);
+app.use(apiPrefixes.map((p) => `${p}/inventory`), inventoryRoutes);
+app.use(apiPrefixes.map((p) => `${p}/purchases`), purchasesRoutes);
+app.use(apiPrefixes.map((p) => `${p}/sales`), salesRoutes);
+app.use(apiPrefixes.map((p) => `${p}/customers`), customersRoutes);
+app.use(apiPrefixes.map((p) => `${p}/returns`), returnsRoutes);
+app.use(apiPrefixes.map((p) => `${p}/reports`), reportRouter);
+app.use(apiPrefixes.map((p) => `${p}/dashboard`), dashboardRouter);
+
+app.get(healthPaths, (_req, res) => {
     res.status(200).json({
         success: true,
         message: "Server is healthy",

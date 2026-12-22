@@ -49,6 +49,14 @@ export async function listProducts(query: ListProductsQuery, offset: number) {
   const conditions: string[] = [];
   const values: (string | number)[] = [];
 
+  if (query.barcode !== undefined) {
+    conditions.push(`EXISTS (
+      SELECT 1 FROM product_units pu
+      WHERE pu.product_id = p.id AND pu.barcode = ?
+    )`);
+    values.push(query.barcode);
+  }
+
   if (query.search) {
     conditions.push(`(
       p.name LIKE ?
@@ -142,7 +150,7 @@ export async function getCategoryForCreate(
   id: string,
 ) {
   const [rows] = await connection.execute<ActiveReferenceRow[]>(
-    `SELECT id, is_active FROM categories WHERE id = ? FOR SHARE`,
+    `SELECT id, is_active FROM categories WHERE id = ? LOCK IN SHARE MODE`,
     [id],
   );
   return rows[0] ?? null;
@@ -154,7 +162,7 @@ export async function getUnitsForCreate(
 ) {
   const placeholders = ids.map(() => "?").join(", ");
   const [rows] = await connection.execute<ActiveReferenceRow[]>(
-    `SELECT id, is_active FROM units WHERE id IN (${placeholders}) ORDER BY id FOR SHARE`,
+    `SELECT id, is_active FROM units WHERE id IN (${placeholders}) ORDER BY id LOCK IN SHARE MODE`,
     ids,
   );
   return rows;

@@ -3,7 +3,7 @@ import { AppError } from "../utils/app.error.js";
 
 export const errorMiddleware: ErrorRequestHandler = (
   error: unknown,
-  _req,
+  req,
   res,
   next,
 ) => {
@@ -27,6 +27,7 @@ export const errorMiddleware: ErrorRequestHandler = (
     error.status === 400
   ) {
     res.status(400).json({
+
       success: false,
       message: "Invalid JSON body",
       code: "INVALID_JSON",
@@ -34,7 +35,20 @@ export const errorMiddleware: ErrorRequestHandler = (
     return;
   }
 
-  console.error("Unexpected server error");
+  const err = error as {
+    code?: string;
+    sqlMessage?: string;
+    message?: string;
+    stack?: string;
+  };
+  console.error(
+    `[${new Date().toISOString()}] Unexpected error on ${req.method} ${req.originalUrl}`,
+    {
+      code: err?.code,
+      message: err?.sqlMessage ?? err?.message,
+      stack: err?.stack,
+    },
+  );
 
   res.status(500).json({
     success: false,

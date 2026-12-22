@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const listProductsQuerySchema = z.object({
   search: z.string().trim().max(200).default(""),
+  barcode: z.string().trim().min(1).max(100).optional(),
   categoryId: z
     .string()
     .regex(/^[1-9]\d*$/, "Invalid category ID")

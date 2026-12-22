@@ -306,7 +306,7 @@ export async function getSellingUnits(db: PoolConnection, ids: string[]) {
             pu.can_sell, pu.is_active, u.name AS unit_name, u.is_active AS shared_unit_active
      FROM product_units pu JOIN units u ON u.id = pu.unit_id
      WHERE pu.id IN (${ids.map(() => "?").join(", ")})
-     ORDER BY pu.id FOR SHARE`,
+     ORDER BY pu.id LOCK IN SHARE MODE`,
     ids,
   );
   return rows;
