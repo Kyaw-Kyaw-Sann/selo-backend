@@ -1,29 +1,33 @@
-﻿# Selo POS Backend
+# Selo POS — Backend API
 
-REST API for a single-store retail POS learning project, built with TypeScript, Express, and MySQL using raw parameterized SQL. Currency is MMK, with Owner and Cashier roles.
+REST API for **Selo**, a single-store retail POS and inventory management system built with TypeScript, Express, and MySQL/MariaDB using raw parameterized SQL (no ORM). Currency is **MMK**, with **Owner** and **Cashier** roles.
 
-This project is still in development. Core workflows are implemented; final end-to-end verification is ongoing.
+- **Case study:** [kyawkyawhsan.vercel.app/projects/selo](https://kyawkyawhsan.vercel.app/projects/selo)
+- **Frontend repo:** [Kyaw-Kyaw-Sann/selo-frontend](https://github.com/Kyaw-Kyaw-Sann/selo-frontend)
 
-## Features
+## Core Features
 
-- Cookie authentication and staff management
-- Products, product units, categories, and shared units
-- Stock balances, movement history, and manual adjustments
-- Suppliers and direct purchase receiving
-- Cash or manually confirmed QR checkout, sale history, and receipts
-- Customers, loyalty points, partial returns, and refunds
-- Sales, product, payment, inventory, and cashier reports
-- Role-based dashboard overview
+- **Auth & RBAC:** HttpOnly JWT cookie authentication, bcrypt password hashing, CSRF header protection (`X-Selo-Request: 1`), and Owner/Cashier permissions
+- **Catalog & Multi-Unit Products:** 2-level categories, shared units, up to 3 product-specific selling/purchasing units with integer base-unit conversions and barcodes
+- **Inventory & Purchasing:** Direct purchase receiving, latest base-unit reference cost, signed stock adjustments, and immutable movement ledger (no negative stock)
+- **Sales, Loyalty & Returns:** Server-side price/stock validation, Cash or manually confirmed QR checkout, loyalty earn/redeem ledger, and cumulative partial/full returns with selective restocking and owner-approved unrecovered points
+- **Reports & Dashboard:** Role-based daily overview plus Sales, Product, Payment, Inventory, and Cashier reports
 
-## Requirements
+## Engineering Highlights
 
-- Node.js 22.12+ and npm
-- MySQL 8.x and MySQL Workbench
-- [Selo frontend](https://github.com/Kyaw-Kyaw-Sann/selo-frontend) for browser use; Bruno is optional for API testing
+- **16-table normalized schema** ([selo.dbml](selo.dbml)) with raw parameterized SQL (`mysql2/promise`)
+- **MySQL 8.x & MariaDB 10.11+ compatible** (`LOCK IN SHARE MODE` / `FOR UPDATE` row locking)
+- **Atomic transactions & idempotency keys** across purchases, sales, loyalty, and returns
+- **Immutable historical snapshots** for product names, units, prices, and reference costs
 
-## Local setup
+## Local Setup
 
-### 1. Install
+### Requirements
+
+- Node.js 20+ and npm
+- MySQL 8.x or MariaDB 10.11+
+
+### 1. Clone & install
 
 ```bash
 git clone https://github.com/Kyaw-Kyaw-Sann/selo-backend.git
@@ -31,74 +35,70 @@ cd selo-backend
 npm ci
 ```
 
-Copy `.env.example` to `.env`. In PowerShell:
+Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell) and fill in your database credentials and a random `JWT_SECRET` (at least 32 characters):
 
-```powershell
-Copy-Item .env.example .env
+```dotenv
+NODE_ENV=development
+PORT=3000
+FRONTEND_ORIGIN=http://localhost:5173
+API_BASE_PATH=
+
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_password
+DB_NAME=selo
+
+JWT_SECRET=replace_with_at_least_32_random_characters
 ```
 
-Set your MySQL credentials and `DB_NAME=selo`. Set `JWT_SECRET` to a random value of at least 32 characters. Keep `PORT=3000` and `FRONTEND_ORIGIN=http://localhost:5173` for the default local setup.
+> Set `API_BASE_PATH=/pos` only when deploying under a subpath (for example `https://example.com/pos`). Leave it empty for local development.
 
-### 2. Create the database
-
-In MySQL Workbench, run:
+### 2. Create database & run migrations
 
 ```sql
 CREATE DATABASE selo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-On this fresh database, execute every SQL file in [database/migrations](database/migrations) in filename order, from `001` through `011`. Stop if a script fails. There is no automatic migration runner; these scripts are not intended to be rerun on existing tables.
+Run the SQL files in [database/migrations](database/migrations) in order (`001` through `011`) on the fresh database.
 
-### 3. Add local demo accounts and catalog
+### 3. Seed demo data
 
-From the backend folder, with `.env` configured:
+Build once, then run the showcase seed to populate realistic products, suppliers, customers, 7-day sales, purchases, and returns:
 
 ```bash
-node --import tsx database/seeds/002_sample_catalog.ts
+npm run build
+node database/seeds/005_portfolio_showcase.mjs
 ```
 
-Sign in with either demo account:
+Demo accounts (password: `SeloDemo123!`):
 
 | Role | Username | Password |
 | --- | --- | --- |
-| Owner | demo.owner | SeloDemo123! |
-| Cashier | demo.aung | SeloDemo123! |
+| Owner | `owner` | `SeloDemo123!` |
+| Cashier | `aungmin` | `SeloDemo123!` |
 
-These are public local-demo credentials. The seed stores bcrypt hashes and skips existing accounts; it does not reset their passwords. The older `001_initial_owner.sql` is not required for this demo setup.
-
-Catalog stock starts at zero. Receive a purchase in the app, or optionally run `database/seeds/003_sample_transactions.sql` once in Workbench after the catalog seed. For that script, enable stop-on-error; if it fails, run `ROLLBACK;` without executing the final `COMMIT;`. Do not reimport it into the same database.
-
-### 4. Run
+### 4. Start the server
 
 ```bash
 npm run dev
 ```
 
-- API: `http://localhost:3000/api`
+- API base URL: `http://localhost:3000/api`
 - Health check: `http://localhost:3000/health`
 
-Run the frontend in a separate terminal. The server checks its database connection before starting.
-
-## Commands
+## Scripts
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start development server with automatic restart |
-| `npm run typecheck` | Check TypeScript without emitting files |
-| `npm run build` | Compile to `dist/` |
-| `npm start` | Run the compiled server after building |
+| `npm run dev` | Start dev server with `tsx watch` |
+| `npm run typecheck` | Type-check without emitting files |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run compiled production build |
 
-## API notes
+## Project Structure
 
-Login uses `POST /api/auth/login` with JSON `{"username":"demo.owner","password":"SeloDemo123!"}`. Keep the returned HttpOnly cookie for authenticated requests. POST/PATCH requests, including login/logout, require `X-Selo-Request: 1` and JSON bodies use `Content-Type: application/json`.
-
-Use `/api`, not `/api/v1`. Keep both apps on `localhost` for local cookie authentication. IDs and money values are returned as strings; timestamps and report dates use UTC. QR payments are confirmed manually, without a payment gateway.
-
-## Project layout
-
-- `src/modules/`: feature routes, validation, controllers, services, and repositories
-- `src/config/` and `src/middlewares/`: configuration and shared request handling
-- `database/`: manual SQL migrations and local seeds
-- [selo.dbml](selo.dbml): database relationships
-
-Keep local secrets in `.env` and out of Git.
+- `src/modules/` — feature routes, Zod schemas, controllers, services, and SQL repositories
+- `src/config/` & `src/middlewares/` — environment validation, DB pool, auth, RBAC, CSRF, and error handling
+- `database/migrations/` & `database/seeds/` — SQL schema migrations and demo seed scripts
+- [selo.dbml](selo.dbml) — canonical 16-table ERD
