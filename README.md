@@ -1,9 +1,14 @@
 # Selo POS — Backend API
 
-REST API for **Selo**, a single-store retail POS and inventory management system built with TypeScript, Express, and MySQL/MariaDB using raw parameterized SQL (no ORM). Currency is **MMK**, with **Owner** and **Cashier** roles.
+REST API for **Selo**, a single-store retail POS and inventory management system built with TypeScript, Express, and MySQL 8 using raw parameterized SQL (no ORM). Currency is **MMK**, with **Owner** and **Cashier** roles.
 
-- **Case study:** [kyawkyawhsan.vercel.app/projects/selo](https://kyawkyawhsan.vercel.app/projects/selo)
-- **Frontend repo:** [Kyaw-Kyaw-Sann/selo-frontend](https://github.com/Kyaw-Kyaw-Sann/selo-frontend)
+> **Related Links:** [Case Study](https://kyawkyawhsan.vercel.app/projects/selo) · [Frontend Repo](https://github.com/Kyaw-Kyaw-Sann/selo-frontend)
+
+## Preview
+
+| POS Checkout | Owner Dashboard |
+| --- | --- |
+| ![Selo POS Checkout](https://kyawkyawhsan.vercel.app/images/projects/selo/pos.png) | ![Selo Owner Dashboard](https://kyawkyawhsan.vercel.app/images/projects/selo/ss2.png) |
 
 ## Core Features
 
@@ -16,7 +21,7 @@ REST API for **Selo**, a single-store retail POS and inventory management system
 ## Engineering Highlights
 
 - **16-table normalized schema** ([selo.dbml](selo.dbml)) with raw parameterized SQL (`mysql2/promise`)
-- **MySQL 8.x & MariaDB 10.11+ compatible** (`LOCK IN SHARE MODE` / `FOR UPDATE` row locking)
+- **MySQL 8 row locking** (`LOCK IN SHARE MODE` / `FOR UPDATE`) for concurrency-safe inventory updates
 - **Atomic transactions & idempotency keys** across purchases, sales, loyalty, and returns
 - **Immutable historical snapshots** for product names, units, prices, and reference costs
 
@@ -25,7 +30,7 @@ REST API for **Selo**, a single-store retail POS and inventory management system
 ### Requirements
 
 - Node.js 20+ and npm
-- MySQL 8.x or MariaDB 10.11+
+- MySQL 8.x
 
 ### 1. Clone & install
 
